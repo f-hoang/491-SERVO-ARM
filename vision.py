@@ -45,9 +45,9 @@ from contours import classify
 # --------------------------Settings---------------------------------
 
 # Settings files saved in the folder the program is ran from
-# Delete calibration.json to force a fresh calibration. 
+# Delete vision_calibration.json to force a fresh calibration. 
 COLORS_FILE = "colors.json"
-CALIB_FILE = "calibration.json"
+CALIB_FILE = "vision_calibration.json"
 
 # Colors for object detection using HSV
 DEFAULT_COLORS = {
