@@ -1,3 +1,38 @@
+"""
+
+vision.py - finds colored objects with the camera and reports their positions.
+
+This is the VISION portion of the pick-and-place system. It answers one question for the arm: "What objects are on the owrkspace and where are they located in mm?"
+
+HOW IT WORKS:
+1. Grab a frame from the camera. 
+2. For each color (red, blue, yellow), make a black and white "mask" that is white wherever that color appears.
+3. Find the white blobs, name their shape, and find their center point.
+4. If calibrated, convert each center from pixels to mm on the table. 
+5. Return everything as. alist of dictionaries (see detect() below). THAT LIST IS THE HAND-OFF TO THE ARM CODE.
+
+HOW TO RUN (from the 491-SERVO-ARM directory, with the venv active):
+python vision.py                    laptop webcam
+python vision.py --source 1         a usb camera    
+python vision.py --help             list every option
+
+KEYBOARD (click the "vision" window first so it receives key presses)
+q / Esc    quit
+space      pause/resume
+p          print the current detections
+t          toggle the color adjustment sliders
+n          tune the next color (while the sliders are visible)
+s          save the current color ranges
+k          calibrate the camera: click the workspace's 4 corners in this order: top-left, top-right, bottom-right, bottom-left
+
+USING IT FROM OTHER CODE (e.g the arm contorller)
+
+from vision import detect
+objects = detect(frame, colors, homography=H, bounds=(width_mm, height_mm))
+target = objects[0]       # largest object first 
+x_mm, y_mm = target["mm"] # where to send the arm
+
+"""
 import argparse
 import json
 import os
@@ -5,8 +40,12 @@ import os
 import cv2
 import numpy as np
 
-from Services.contours import classify
+from contours import classify
 
+# --------------------------Settings---------------------------------
+
+# Settings files saved in the folder the program is ran from
+# Delete calibration.json to force a fresh calibration. 
 COLORS_FILE = "colors.json"
 CALIB_FILE = "calibration.json"
 
@@ -47,7 +86,7 @@ def clean(mask):
     mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, kernel)
     return cv2.morphologyEx(mask, cv2.MORPH_CLOSE, kernel)
 
-def detect(frame, colors, min_area=800, homography=None):
+def detect(frame, colors, min_area=800, homography=None, bounds=None):
     """ 
 
     Find colored objects in BGR frame. 
@@ -75,14 +114,18 @@ def detect(frame, colors, min_area=800, homography=None):
             if m["m00"] == 0:
                 continue
             cx,cy = m["m10"] / m["m00"], m["m01"] / m["m00"]
+            mm = px_to_mm((cx,cy), homography) if homography is not None else None
+            if mm is not None and bounds is not None:
+                w_mm, h_mm = bounds
+                if not (0 <= mm[0] <= w_mm and 0 <= mm[1] <= h_mm[0]):
+                    continue
             shape, _ = classify(c)
-            
             found.append({
                 "color" : name, 
                 "shape": shape, 
                 "area": int(area),
                 "px": (int(cx), int(cy)),
-                "mm": px_to_mm((cx,cy), homography) if homography is not None else None,
+                "mm": mm,
                 "bbox": cv2.boundingRect(c),
                 "contour": c,
             })
@@ -117,7 +160,7 @@ def px_to_mm(pt, homography):
     x, y = cv2.perspectiveTransform(p, homography)[0][0]
     return (float(x), float(y))
 
-""" Fucntions that create a save file for the settings. """
+""" Functions that create a save file for the settings. """
 def load_json(path, default):
     if os.path.exists(path):
         with open(path) as f:
@@ -162,8 +205,10 @@ def main():
     colors = load_json(COLORS_FILE, DEFAULT_COLORS)
     calib = load_json(CALIB_FILE, None)
     H = None
+    bounds = None
     if calib and calib.get("frame_width") == args.width:
         H = make_homography(calib["corners_px"], calib["width_mm"], calib["height_mm"])
+        bounds = (calib["width_mm"], calib["height_mm"])
         print("loaded calibration form", CALIB_FILE)
 
     clicks = []
@@ -190,6 +235,9 @@ def main():
                 break
             scale = args.width / frame.shape[1]
             frame = cv2.resize(frame, None, fx=scale, fy=scale)
+            
+        if frame is None:
+            break
         
         if tuning:
             colors[tune_names[tune_idx]] = read_tuner()
@@ -208,12 +256,13 @@ def main():
 
             if len(clicks) == 4:
                 H = make_homography(clicks, args.work_w, args.work_h)
+                bounds = (args.work_w, args.work_h)
                 save_json(CALIB_FILE, {"corners_px": clicks, "width_mm": args.work_w, "height_mm": args.work_h, "frame_width": args.width})
                 calib = {"corners_px": list(clicks)}
                 calibrating = False
 
         else: 
-            detections = detect(frame, colors, args.min_area, H)
+            detections = detect(frame, colors, args.min_area, H, bounds)
             draw(view, detections)
 
             if calib: 
