@@ -117,7 +117,7 @@ def detect(frame, colors, min_area=800, homography=None, bounds=None):
             mm = px_to_mm((cx,cy), homography) if homography is not None else None
             if mm is not None and bounds is not None:
                 w_mm, h_mm = bounds
-                if not (0 <= mm[0] <= w_mm and 0 <= mm[1] <= h_mm[0]):
+                if not (0 <= mm[0] <= w_mm and 0 <= mm[1] <= h_mm):
                     continue
             shape, _ = classify(c)
             found.append({
