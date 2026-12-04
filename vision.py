@@ -42,6 +42,10 @@ import numpy as np
 
 from contours import classify
 
+# --------------------------Settings---------------------------------
+
+# Settings files saved in the folder the program is ran from
+# Delete calibration.json to force a fresh calibration. 
 COLORS_FILE = "colors.json"
 CALIB_FILE = "calibration.json"
 
@@ -156,7 +160,7 @@ def px_to_mm(pt, homography):
     x, y = cv2.perspectiveTransform(p, homography)[0][0]
     return (float(x), float(y))
 
-""" Fucntions that create a save file for the settings. """
+""" Functions that create a save file for the settings. """
 def load_json(path, default):
     if os.path.exists(path):
         with open(path) as f:
