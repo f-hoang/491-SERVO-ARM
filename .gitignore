@@ -1,0 +1,15 @@
+# Python Virtual Environment (each person has their own)
+.venv/
+
+# Python cache files (rebuilds when code runs)
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Settings saved by programs on each device
+calibration.json
+vision_calibration.json
+colors.json
+
+# MAC system files
+.DS_Store
