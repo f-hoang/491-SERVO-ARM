@@ -16,11 +16,25 @@ h1{margin:0;font-size:22px}h2{margin:0 0 10px;font-size:13px}
 .mut{color:#5d5a52;font-size:12px}.mono{font:12px monospace}
 button{font:600 12px Inter,system-ui,sans-serif;min-height:44px;padding:0 14px;border-radius:6px;border:1px solid #d6d1c6;background:#fff;color:#1c1b19;cursor:pointer}
 button.pri{background:#b04e26;border-color:#b04e26;color:#fff}button.on{background:#1c1b19;color:#fff}
+button.stop{background:#c33;border-color:#c33;color:#fff}
 button:disabled{opacity:.45;cursor:not-allowed}
-.bar{display:flex;gap:8px;flex-wrap:wrap}.row{display:flex;justify-content:space-between;padding:5px 0;font-size:12px}
+.bar{display:flex;gap:8px;flex-wrap:wrap}.row{display:flex;justify-content:space-between;align-items:center;padding:5px 0;font-size:12px}
 img{width:100%;display:block;border-radius:6px;background:#e8e4d9;min-height:200px}
-.obj{display:block;width:100%;text-align:left;margin-bottom:6px;font:12px monospace}
-#log{line-height:1.8;max-height:200px;overflow:auto}#msg{color:#b04e26;min-height:18px;font-size:12px}
+#cam.tap{cursor:crosshair;outline:3px solid #b04e26}
+.obj{padding:4px 0;font:12px monospace}
+input.n{width:64px;min-height:36px;padding:0 6px;border:1px solid #d6d1c6;border-radius:6px;font:12px monospace}
+select{min-height:44px;border:1px solid #d6d1c6;border-radius:6px;background:#fff;padding:0 8px;font:inherit}
+label.chip{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border:1px solid #d6d1c6;border-radius:6px;background:#fff;font-weight:600;font-size:12px}
+input[type=range]{flex:1;margin:0 10px}
+#log{line-height:1.8;max-height:200px;overflow:auto}
+#msg{color:#b04e26;min-height:18px;font-size:12px}#warn{color:#8a6100;font-size:12px}
+.stat{display:flex;gap:16px;font:600 13px Inter,system-ui,sans-serif;margin-bottom:10px;flex-wrap:wrap}
+@media(max-width:700px){
+ body{flex-direction:column}
+ aside{width:auto;flex-direction:row;flex-wrap:wrap;align-items:center;padding:10px 12px}
+ aside small{display:none}.st{margin-top:0;flex:1 1 100%}
+ main{padding:12px}
+}
 </style></head><body>
 <aside><b>491 SERVO ARM</b><small>vision pick &amp; place</small>
 <button class="nav on" id="t-run" onclick="tab('run')">Run</button>
@@ -28,55 +42,90 @@ img{width:100%;display:block;border-radius:6px;background:#e8e4d9;min-height:200
 <div class="st" id="sb"></div></aside>
 <main>
 <div class="col" style="flex:2 1 460px">
-<section class="card"><h2>Camera &middot; contour view</h2><img src="/video" alt="Live camera with detected objects"></section>
+<section class="card"><h2>Camera &middot; live view</h2><img id="cam" src="/video" alt="Live camera with detected objects"></section>
 <section class="card"><h2>Event log</h2><div id="log" class="mono mut"></div></section></div>
 <div class="col" style="flex:1 1 320px">
-<div id="msg" role="status"></div>
-<section class="card"><h2>Vision</h2><div class="bar" id="modes"></div>
-<div class="row" style="margin-top:8px"><label for="ma">Min area</label><span class="mono" id="mav"></span></div>
-<input id="ma" type="range" min="100" max="20000" step="100" style="width:100%" oninput="mav.textContent=this.value+' px'" onchange="api('settings',{min_area:+this.value})">
+<div id="msg" role="status"></div><div id="warn"></div>
+<section class="card"><h2>Vision</h2>
+<div class="row"><label for="ma">Min area</label><span class="mono" id="mav"></span></div>
+<input id="ma" type="range" min="100" max="20000" step="100" style="width:100%;margin:0" oninput="mav.textContent=this.value+' px'" onchange="api('settings',{min_area:+this.value})">
 </section>
-<section class="card"><h2>Detected objects <span class="mut">(click to set target)</span></h2><div id="objs"></div></section>
+<section class="card"><h2>Detected objects</h2><div id="objs"></div></section>
 <div id="run" class="col">
-<section class="card"><h2>Pick</h2><div class="bar">
-<button class="pri" id="pick" onclick="api('pick',{})">Pick target</button>
-<button onclick="api('home',{})">Home arm</button><button onclick="api('stop',{})">Stop</button></div>
-<div class="mut" style="margin-top:8px">Drops at the point set by DROP in server.py.</div></section></div>
+<section class="card"><h2>Sort</h2>
+<div class="stat"><span id="n-sorted">Sorted 0</span><span id="n-failed">Failed 0</span><span id="n-skipped">Skipped 0</span></div>
+<div class="bar" id="colors" style="margin-bottom:8px"></div>
+<div class="bar" style="margin-bottom:10px"><label for="shape" class="mut" style="align-self:center">Shape</label>
+<select id="shape"><option>any</option><option>square</option><option>rectangle</option><option>circle</option><option>triangle</option></select></div>
+<div class="bar"><button class="pri" id="start" onclick="start()">Start sorting</button>
+<button class="stop" onclick="api('stop',{})">STOP</button>
+<button onclick="api('home',{})">Home arm</button></div>
+<div class="mut" style="margin-top:8px">Sorts the ticked colors into their bins by itself. STOP halts mid-move.</div></section></div>
 <div id="cal" class="col" hidden>
-<section class="card"><h2>Jog arm</h2>
-<div class="bar" style="margin-bottom:8px"><label for="step" class="mut" style="align-self:center">Step</label>
-<select id="step" style="min-height:44px"><option>1</option><option>5</option><option>10</option></select><span class="mut" style="align-self:center">mm</span></div>
-<div class="bar"><button onclick="jog('x',-1)">X&minus;</button><button onclick="jog('x',1)">X+</button>
-<button onclick="jog('y',-1)">Y&minus;</button><button onclick="jog('y',1)">Y+</button>
-<button onclick="jog('z',-1)">Z&minus;</button><button onclick="jog('z',1)">Z+</button>
-<button onclick="api('gripper',{})">Toggle gripper</button></div></section>
-<section class="card"><h2>Point pairs</h2>
-<div class="mut" style="margin-bottom:8px">Put a dark marker on the table, jog the tip onto it, select it above, capture. Repeat for 5+ spread-out points.</div>
-<div id="pairs" class="mono"></div>
-<div class="bar" style="margin-top:10px"><button class="pri" onclick="api('calib/capture',{})">Capture point</button>
-<button onclick="api('calib/solve',{})">Solve</button><button onclick="api('calib/reset',{})">Reset</button></div></section></div>
+<section class="card"><h2>Calibrate camera</h2>
+<div class="mut" style="margin-bottom:8px">1. Press <b>Tap corners</b>, then tap the 4 board corners in the video in order 1&ndash;4.<br>2. Check each corner's position in mm (x forward, y left of the arm base).<br>3. Press <b>Save calibration</b>.</div>
+<div id="calib"></div>
+<div class="bar" style="margin-top:10px"><button onclick="startClicks()">Tap corners</button>
+<button class="pri" onclick="saveCalib()">Save calibration</button></div>
+<div class="mut" id="clickinfo" style="margin-top:8px"></div></section>
+<section class="card"><h2>Manual control</h2><div id="joints"></div>
+<div class="bar" style="margin-top:8px"><button onclick="api('grip',{state:'open'})">Open gripper</button>
+<button onclick="api('grip',{state:'close'})">Close gripper</button></div></section></div>
 <section class="card"><h2>Arm state</h2><div id="arm"></div></section>
 </div></main>
 <script>
 const $=id=>document.getElementById(id);
 const api=async(p,b)=>{try{const r=await fetch('/api/'+p,b?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)}:{});const j=await r.json();$('msg').textContent=j.error||'';return j}catch(e){$('msg').textContent='server not reachable'}};
-const jog=(axis,s)=>api('jog',{axis,step:s*parseFloat($('step').value)});
+const get=async p=>{try{return await (await fetch('/api/'+p)).json()}catch(e){return null}};
 function tab(t){$('run').hidden=t!=='run';$('cal').hidden=t!=='cal';$('t-run').classList.toggle('on',t==='run');$('t-cal').classList.toggle('on',t==='cal')}
+
+let built=false, px=[], clicking=false;
+function build(s){
+ $('colors').innerHTML=s.colors.map(c=>`<label class="chip"><input type="checkbox" class="col" value="${c}" ${['red','blue'].includes(c)?'checked':''}> ${c}</label>`).join('');
+ $('joints').innerHTML=Object.entries(s.limits).map(([n,[lo,hi]])=>`<div class="row"><span style="width:70px">${n}</span><input type="range" min="${lo}" max="${hi}" value="90" id="j_${n}" onchange="api('joint',{name:'${n}',angle:this.value})"><span class="mono" id="v_${n}" style="width:30px;text-align:right">90</span></div>`).join('');
+ const c=s.calibration;
+ $('calib').innerHTML=[0,1,2,3].map(i=>`<div class="row"><span>${i+1}: x <input class="n" id="mx${i}" value="${c.mm[i][0]}"> y <input class="n" id="my${i}" value="${c.mm[i][1]}"></span><span class="mono" id="px${i}">px ${c.px[i][0]},${c.px[i][1]}</span></div>`).join('');
+ px=c.px.map(p=>p.slice());
+ built=true;
+}
+function start(){
+ const colors=[...document.querySelectorAll('.col:checked')].map(e=>e.value);
+ api('start',{colors,shape:$('shape').value});
+}
+function startClicks(){px=[];clicking=true;$('cam').classList.add('tap');$('clickinfo').textContent='tap corner 1 in the video'}
+$('cam').addEventListener('click',ev=>{
+ if(!clicking)return;
+ const r=$('cam').getBoundingClientRect();
+ const u=Math.round((ev.clientX-r.left)*$('cam').naturalWidth/r.width);
+ const v=Math.round((ev.clientY-r.top)*$('cam').naturalHeight/r.height);
+ px.push([u,v]);
+ $('px'+(px.length-1)).textContent=`px ${u},${v}`;
+ if(px.length===4){clicking=false;$('cam').classList.remove('tap');$('clickinfo').textContent='now press Save calibration'}
+ else $('clickinfo').textContent='tap corner '+(px.length+1);
+});
+async function saveCalib(){
+ if(px.length!==4){$('msg').textContent='Tap all 4 corners first';return}
+ const mm=[0,1,2,3].map(i=>[parseFloat($('mx'+i).value),parseFloat($('my'+i).value)]);
+ const j=await api('calibrate',{px,mm});
+ if(j&&j.ok)$('clickinfo').textContent='saved';
+}
 async function tick(){
- const s=await api('state');
+ const s=await get('status');
  if(s){
-  $('modes').innerHTML=s.modes.map(m=>`<button class="${m===s.settings.mode?'on':''}" onclick="api('settings',{mode:'${m}'})">${m}</button>`).join('');
-  if(document.activeElement!==$('ma'))$('ma').value=s.settings.min_area;
-  $('mav').textContent=s.settings.min_area+' px';
-  $('objs').innerHTML=s.objs.length?s.objs.map((o,i)=>`<button class="obj ${i===s.settings.target?'pri':''}" onclick="api('settings',{target:${i}})">#${i} ${o.shape} &middot; ${o.area}px &middot; (${o.cx}, ${o.cy})</button>`).join(''):'<span class="mut">nothing detected</span>';
-  const a=s.arm;
-  $('arm').innerHTML=[['Position (mm)',`${a.x.toFixed(1)}, ${a.y.toFixed(1)}, ${a.z.toFixed(1)}`],['Joint 1',a.j1+'°'],['Joint 2',a.j2+'°'],['Gripper',a.gripper]].map(r=>`<div class="row"><span>${r[0]}</span><span class="mono">${r[1]}</span></div>`).join('');
+  if(!built)build(s);
+  if(document.activeElement!==$('ma'))$('ma').value=s.min_area;
+  $('mav').textContent=s.min_area+' px';
+  $('n-sorted').textContent='Sorted '+s.sorted;$('n-failed').textContent='Failed '+s.failed;$('n-skipped').textContent='Skipped '+s.skipped;
+  $('objs').innerHTML=s.objects.length?s.objects.map(o=>`<div class="obj">${o.color} ${o.shape} &middot; ${o.area}px &middot; (${o.x}, ${o.y}) mm</div>`).join(''):'<span class="mut">nothing detected</span>';
+  $('arm').innerHTML=Object.entries(s.angles).map(([n,a])=>`<div class="row"><span>${n}</span><span class="mono">${a}&deg;</span></div>`).join('');
+  for(const [n,a] of Object.entries(s.angles)){const el=$('j_'+n);if(el){$('v_'+n).textContent=a;if(!s.busy&&document.activeElement!==el)el.value=a}}
   $('log').innerHTML=s.log.slice().reverse().join('<br>');
-  $('pairs').innerHTML=s.cal.pairs.map((p,i)=>`P${i+1} px (${p[0]}, ${p[1]}) &rarr; arm (${p[2].toFixed(1)}, ${p[3].toFixed(1)})`).join('<br>')||'<span class="mut">no points yet</span>';
-  $('sb').innerHTML=`&#9679; Arm &middot; ${a.sim?'simulated':'connected'}<br>&#9679; Mode &middot; ${s.settings.mode}<br>&#9679; Calibration &middot; ${s.cal.solved?'ok, err '+s.cal.err+' mm':s.cal.pairs.length+' pts, unsolved'}`;
-  $('pick').disabled=s.busy||!s.cal.solved;
- }
- setTimeout(tick,300);
+  const mode=s.sim?'simulated':(s.dry?'DRY (no movement)':'connected');
+  $('sb').innerHTML=`&#9679; Arm &middot; ${mode}<br>&#9679; State &middot; ${s.state}<br>&#9679; Calibration &middot; ${s.calibrated?'ok':'not done'}`;
+  $('warn').textContent=s.calibrated?'':'Not calibrated yet: open the Calibrate tab. Start is refused until it is saved.';
+  $('start').disabled=s.busy||!s.calibrated;
+ }else $('sb').innerHTML='&#9679; server not reachable';
+ setTimeout(tick,500);
 }
 tick();
 </script></body></html>

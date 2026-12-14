@@ -1,4 +1,4 @@
-opencv-python
+adafruit-circuitpython-servokit
+opencv-python-headless
 numpy
 flask
-pytest
